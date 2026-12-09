@@ -2,6 +2,7 @@
 
 from collections import deque
 from heapq import heappop, heappush
+from itertools import islice
 import os
 
 
@@ -10,17 +11,17 @@ _DIAL_DISTANCE_LIMIT = 10_000
 
 def solve_bytes(raw: bytes) -> bytes:
     """Return newline-delimited answers for one ASCII-encoded test case."""
-    values = iter(map(int, raw.split()))
+    # Decode once to integer objects; zip advances the list iterator in C,
+    # avoiding three Python-level next() calls per edge while preserving rows.
+    values = iter(list(map(int, raw.split())))
     n = next(values)
     m = next(values)
     q = next(values)
 
     graph = [[] for _ in range(n)]
     max_weight = 0
-    for _ in range(m):
-        u = next(values)
-        v = next(values)
-        weight = next(values)
+    # Bound the grouped iterator to exactly M edge triples from the input.
+    for u, v, weight in islice(zip(values, values, values), m):
         graph[u].append((v, weight))
         if weight > max_weight:
             max_weight = weight
@@ -28,9 +29,7 @@ def solve_bytes(raw: bytes) -> bytes:
     # Store every output position so repeated pairs need only one search target.
     targets_by_source = {}
     answers = [None] * q
-    for position in range(q):
-        source = next(values)
-        target = next(values)
+    for position, (source, target) in enumerate(islice(zip(values, values), q)):
         if source == target:
             answers[position] = 0
             continue
@@ -43,6 +42,9 @@ def solve_bytes(raw: bytes) -> bytes:
             targets[target] = [position]
         else:
             positions.append(position)
+
+    # The grouped input is no longer needed during graph search.
+    del values
 
     use_dial = max_weight <= 64
     distances = [0] * n
@@ -135,7 +137,7 @@ def solve_bytes(raw: bytes) -> bytes:
             for position in positions:
                 answers[position] = -1
 
-    return ("\n".join(map(str, answers)) + "\n").encode()
+    return ("\n".join(map(str, answers)) + "\n").encode("ascii")
 
 
 def run_files(input_dir: str = "/input", output_dir: str = "/output") -> None:
