@@ -11,9 +11,8 @@ _DIAL_DISTANCE_LIMIT = 10_000
 
 def solve_bytes(raw: bytes) -> bytes:
     """Return newline-delimited answers for one ASCII-encoded test case."""
-    # Decode once to integer objects; zip advances the list iterator in C,
-    # avoiding three Python-level next() calls per edge while preserving rows.
-    values = iter(list(map(int, raw.split())))
+    # Convert tokens only as the bounded edge/query iterators consume them.
+    values = iter(map(int, raw.split()))
     n = next(values)
     m = next(values)
     q = next(values)
@@ -49,7 +48,6 @@ def solve_bytes(raw: bytes) -> bytes:
     use_dial = max_weight <= 64
     distances = [0] * n
     generations = [0] * n
-    settled_generations = [0] * n
     generation = 0
     for source, targets in targets_by_source.items():
         if not graph[source]:
@@ -73,11 +71,11 @@ def solve_bytes(raw: bytes) -> bytes:
 
             while queued and remaining:
                 if current_distance > _DIAL_DISTANCE_LIMIT:
-                    # Bound linear bucket scans, then resume from unsettled labels.
+                    # At this point all settled labels are below current_distance.
                     queue = []
                     for node in range(n):
                         if (generations[node] == generation
-                                and settled_generations[node] != generation):
+                                and distances[node] >= current_distance):
                             heappush(queue, (distances[node], node))
                     break
 
@@ -87,17 +85,16 @@ def solve_bytes(raw: bytes) -> bytes:
                     continue
                 node = bucket.popleft()
                 queued -= 1
-                if (generations[node] != generation
-                        or distances[node] != current_distance
-                        or settled_generations[node] == generation):
+                if distances[node] != current_distance:
                     continue
 
-                settled_generations[node] = generation
                 positions = targets.pop(node, None)
                 if positions is not None:
                     for position in positions:
                         answers[position] = current_distance
                     remaining -= 1
+                    if not remaining:
+                        break
 
                 for neighbor, weight in graph[node]:
                     candidate = current_distance + weight
@@ -113,17 +110,16 @@ def solve_bytes(raw: bytes) -> bytes:
         if queue is not None:
             while queue and remaining:
                 current_distance, node = heappop(queue)
-                if (generations[node] != generation
-                        or current_distance != distances[node]
-                        or settled_generations[node] == generation):
+                if current_distance != distances[node]:
                     continue
 
-                settled_generations[node] = generation
                 positions = targets.pop(node, None)
                 if positions is not None:
                     for position in positions:
                         answers[position] = current_distance
                     remaining -= 1
+                    if not remaining:
+                        break
 
                 for neighbor, weight in graph[node]:
                     candidate = current_distance + weight
