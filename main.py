@@ -6,6 +6,8 @@ from itertools import islice
 import os
 
 
+_NODE_BITS = 15  # 2**15 > every legal node ID (N <= 25,000).
+_NODE_MASK = (1 << _NODE_BITS) - 1
 _DIAL_DISTANCE_LIMIT = 10_000
 
 
@@ -76,7 +78,7 @@ def solve_bytes(raw: bytes) -> bytes:
                     for node in range(n):
                         if (generations[node] == generation
                                 and distances[node] >= current_distance):
-                            heappush(queue, (distances[node], node))
+                            heappush(queue, (distances[node] << _NODE_BITS) | node)
                     break
 
                 bucket = buckets[current_distance % bucket_count]
@@ -105,11 +107,13 @@ def solve_bytes(raw: bytes) -> bytes:
                         buckets[candidate % bucket_count].append(neighbor)
                         queued += 1
         else:
-            queue = [(0, source)]
+            queue = [source]  # (distance << _NODE_BITS) | node; source distance is zero.
 
         if queue is not None:
             while queue and remaining:
-                current_distance, node = heappop(queue)
+                key = heappop(queue)
+                current_distance = key >> _NODE_BITS
+                node = key & _NODE_MASK
                 if current_distance != distances[node]:
                     continue
 
@@ -127,7 +131,7 @@ def solve_bytes(raw: bytes) -> bytes:
                             or candidate < distances[neighbor]):
                         generations[neighbor] = generation
                         distances[neighbor] = candidate
-                        heappush(queue, (candidate, neighbor))
+                        heappush(queue, (candidate << _NODE_BITS) | neighbor)
 
         for positions in targets.values():
             for position in positions:
